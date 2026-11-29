@@ -242,6 +242,19 @@ def test_parse_and_list_antigravity_models(tmp_path, monkeypatch):
         "claude-sonnet-5-5-high",
     ]
 
+    # Non-TTY subprocess output from `agy models` is single-TAB delimited.
+    tab_raw = (
+        "Fetching available models...\n"
+        "gemini-4-neon-high\tGemini 4 Neon (High)\n"
+        "gemini-4-carbon-high\tGemini 4 Carbon (High)\n"
+        "claude-opus-5-5-high\tClaude Opus 5.5 (High)\n"
+    )
+    assert parse_antigravity_models_output(tab_raw) == [
+        "gemini-4-neon-high",
+        "gemini-4-carbon-high",
+        "claude-opus-5-5-high",
+    ]
+
     script = tmp_path / "agy"
     script.write_text(f"#!/usr/bin/env python3\nprint({raw!r})\n", encoding="utf-8")
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
