@@ -660,6 +660,36 @@ async def _models_for_backend_live(backend: Backend) -> list[str]:
     return _models_for_backend(backend)
 
 
+_LAST_MODEL_CATALOG: dict[tuple[str, str], list[str]] = {}
+
+
+def _format_numbered_models(models: list[str], current: str) -> list[str]:
+    out: list[str] = []
+    for idx, model in enumerate(models, start=1):
+        mark = " (目前)" if model == current else ""
+        out.append(f"  {idx}. {model}{mark}")
+    return out
+
+
+def _resolve_model_choice(
+    raw: str, models: list[str]
+) -> tuple[str | None, int | None, str | None]:
+    """Resolve a 1-based numeric index or exact model id against `models`."""
+    token = raw.strip()
+    if not models:
+        return token, None, None
+    if token in models:
+        return token, None, None
+    normalized = token.lstrip("#").rstrip(".")
+    if normalized.isascii() and normalized.isdigit():
+        idx = int(normalized)
+        if 1 <= idx <= len(models):
+            return models[idx - 1], idx, None
+        return None, None, f"編號超出範圍: {token}（請輸入 1–{len(models)}，或輸入 /model 查看清單）"
+    numbered = "\n".join(f"  {i}. {m}" for i, m in enumerate(models, start=1))
+    return None, None, f"不支援的模型: {token}\n可用模型（可輸入編號或名稱）:\n{numbered}"
+
+
 async def _format_model_catalog(
     store: SessionStore, thread_key: str, active_backend: Backend
 ) -> str:
@@ -670,13 +700,14 @@ async def _format_model_catalog(
         lines.append(f"{marker} {backend} 目前模型: {current}")
         models = await _models_for_backend_live(backend)
         if models:
-            lines.extend(f"  {model}" for model in models)
+            _LAST_MODEL_CATALOG[(thread_key, backend)] = list(models)
+            lines.extend(_format_numbered_models(models, current))
         else:
             lines.append("  (未提供模型清單，可直接輸入 model id)")
         lines.append("")
     lines.append("用法: /provider <provider>")
-    lines.append("用法: /model <model>")
-    lines.append("用法: /model <provider> <model>")
+    lines.append("用法: /model <編號或模型名>")
+    lines.append("用法: /model <provider> <編號或模型名>")
     return "\n".join(lines).strip()
 
 
@@ -875,22 +906,45 @@ async def _cmd_model(update, context) -> None:  # type: ignore[no-untyped-def]
         store.set_pref(key, "backend", backend)
         if len(args) == 1:
             current = effective_model_for_backend(store, key, backend)
-            models = "\n".join(f"  {m}" for m in await _models_for_backend_live(backend))
-            body = f"Provider 已切換至 {backend}\n目前模型: {current}\n\n可用模型:\n{models}"
+            live_models = await _models_for_backend_live(backend)
+            if live_models:
+                _LAST_MODEL_CATALOG[(key, backend)] = list(live_models)
+                models_text = "\n".join(_format_numbered_models(live_models, current))
+            else:
+                models_text = "  (未提供模型清單，可直接輸入 model id)"
+            body = (
+                f"Provider 已切換至 {backend}\n"
+                f"目前模型: {current}\n\n"
+                f"可用模型:\n{models_text}\n\n"
+                "用法: /model <編號或模型名>"
+            )
             for chunk in _chunk_reply(body):
                 await update.message.reply_text(chunk)
             return
-        chosen = args[1]
+        raw_choice = args[1]
     else:
-        chosen = args[0]
+        raw_choice = args[0]
 
-    models = await _models_for_backend_live(backend)
-    if models and chosen not in models:
-        await update.message.reply_text(f"不支援的模型: {chosen}\n可用: {', '.join(models)}")
+    cached = _LAST_MODEL_CATALOG.get((key, backend))
+    models = cached if cached is not None else await _models_for_backend_live(backend)
+    chosen, matched_idx, err = _resolve_model_choice(raw_choice, models)
+    if err is not None and cached is not None:
+        fresh = await _models_for_backend_live(backend)
+        if fresh != cached:
+            _LAST_MODEL_CATALOG[(key, backend)] = list(fresh)
+            chosen, matched_idx, err = _resolve_model_choice(raw_choice, fresh)
+    if err is not None or chosen is None:
+        for chunk in _chunk_reply(err or f"不支援的模型: {raw_choice}"):
+            await update.message.reply_text(chunk)
         return
 
     store.set_pref(key, _model_pref_key(backend), chosen)
-    await update.message.reply_text(f"{backend} 模型已切換至 {chosen}（下一輪起生效）。")
+    if matched_idx is not None:
+        await update.message.reply_text(
+            f"{backend} 模型已切換至 {chosen}（編號 #{matched_idx}，下一輪起生效）。"
+        )
+    else:
+        await update.message.reply_text(f"{backend} 模型已切換至 {chosen}（下一輪起生效）。")
 
 
 async def _cmd_jobs(update, context) -> None:  # type: ignore[no-untyped-def]
@@ -1036,7 +1090,7 @@ async def _cmd_help(update, context) -> None:  # type: ignore[no-untyped-def]
         "/stop — 要求停止正在執行的主對話",
         "/status — 查看目前後端與 session 狀態",
         "/provider [名稱] — 查看或切換 CLI provider",
-        "/model [provider] [名稱] — 查看或切換模型",
+        "/model [provider] [編號或名稱] — 查看或切換模型",
         "/task — 列出本對話的孤立任務",
         "/task <id> [說明] — 查看或繼續指定任務",
         "/task new <說明> — 開新的孤立任務（含小型 DIRECT）",
