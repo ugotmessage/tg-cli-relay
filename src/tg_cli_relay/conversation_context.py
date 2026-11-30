@@ -80,12 +80,15 @@ class ConversationContext:
         while len(json.dumps(state["turns"], ensure_ascii=False)) > MAX_CHARS:
             state["turns"].pop(0)
 
-    def complete(self, key: str, epoch: str, prompt: str, answer: str) -> None:
+    def complete(self, key: str, epoch: str, prompt: str, answer: str, *, provider: str | None = None) -> None:
         entry = {"request": _excerpt(prompt, 2000), "result": _excerpt(answer, 4000)}
         with self._conn() as conn:
             state = self._read(conn, key)
             if state["epoch"] != epoch:
                 return
+            if provider:
+                entry["provider"] = provider
+                state["last_provider"] = provider
             self._append(state, entry)
             self._write(conn, key, state)
             if state.get("parent"):
@@ -133,9 +136,13 @@ class ConversationContext:
             seen = int(state.get("delivered", {}).get(consumer, 0)) if consumer else 0
             pending = [e for e in state.get("handoffs", [])
                        if consumer and int(e.get("id", 0)) > seen]
-            if not pending:
-                return request
             data = {"new_completed_task_results": pending}
+            if consumer and state.get("last_provider") not in (None, consumer):
+                data["recent_cross_provider_turns"] = [
+                    entry for entry in state["turns"]
+                    if entry.get("provider") and entry.get("provider") != consumer
+                ]
+
         if not any(data.values()):
             return request
         return (
