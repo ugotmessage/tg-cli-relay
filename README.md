@@ -54,7 +54,7 @@ SQLite            ← sessions 表（thread_key → session_id）
 | `/stop` | 全部 | 要求中止目前主對話執行，保留原本待處理訊息，不會自動重跑被中止的工作 |
 | `/status` | 全部 | 顯示目前 provider、工作目錄、session 狀態 |
 | `/provider` | 全部 | 列出可切換的 CLI provider |
-| `/provider <id>` | 全部 | 切換 provider（例如 `claude`、`codex`） |
+| `/provider <編號或名稱>` | 全部 | 切換 provider（例如 `2`、`claude`、`codex`、`agy`） |
 | `/model` | 全部 | 依 provider 列出常用模型清單 |
 | `/model <id>` | 全部 | 切換目前 provider 的模型（下一輪起生效） |
 | `/model <provider> <id>` | 全部 | 切換 provider 並設定該 provider 的模型 |
@@ -65,6 +65,8 @@ SQLite            ← sessions 表（thread_key → session_id）
 | `/help` | 全部 | 顯示可用指令 |
 
 > 每個 Telegram thread 會保存自己的 provider。模型偏好依 provider 分開保存（`model:cursor`、`model:claude` 等）。**Cursor relay 預設一律 `--model auto`**，除非你透過 `/model` 或 `TGR_CURSOR_MODEL` 明確指定；不會沿用舊版通用 `model` 偏好或其它程式的 CLI 指定。
+
+切換 Provider 不會刪除原有 Session；主對話執行或排隊期間禁止跨 Provider 切換。新 Session 使用既有有界交接內容，切回舊 Session 時附上近期其他 Provider 已完成的對話作為參考。這不是完整歷史同步，未完成工作與外部 Worker 仍須核對實際狀態。
 
 ### 任務隔離（task isolation）
 
