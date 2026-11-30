@@ -695,18 +695,15 @@ def _resolve_model_choice(
 async def _format_model_catalog(
     store: SessionStore, thread_key: str, active_backend: Backend
 ) -> str:
-    lines = [f"目前 provider: {active_backend}", ""]
-    for backend in _enabled_backends():
-        marker = "*" if backend == active_backend else "-"
-        current = effective_model_for_backend(store, thread_key, backend)
-        lines.append(f"{marker} {backend} 目前模型: {current}")
-        models = await _models_for_backend_live(backend)
-        if models:
-            _LAST_MODEL_CATALOG[(thread_key, backend)] = list(models)
-            lines.extend(_format_numbered_models(models, current))
-        else:
-            lines.append("  (未提供模型清單，可直接輸入 model id)")
-        lines.append("")
+    current = effective_model_for_backend(store, thread_key, active_backend)
+    lines = [f"目前 provider: {active_backend}", f"目前模型: {current}", "", "可用模型:"]
+    models = await _models_for_backend_live(active_backend)
+    _LAST_MODEL_CATALOG[(thread_key, active_backend)] = list(models)
+    if models:
+        lines.extend(_format_numbered_models(models, current))
+    else:
+        lines.append("  (未提供模型清單，可直接輸入 model id)")
+    lines.append("")
     lines.append("用法: /provider <編號或名稱>")
     lines.append("用法: /model <編號或模型名>")
     lines.append("用法: /model <provider> <編號或模型名>")

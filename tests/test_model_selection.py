@@ -129,3 +129,33 @@ def test_cross_provider_context_when_switching_back(tmp_path):
     context.complete(key, epoch, "review", "codex reviewed B", provider="codex")
     assert context.prompt(key, "next", include_history=False, consumer="codex") == "next"
     assert context.prompt("private:101", "next", include_history=True, consumer="claude") == "next"
+
+
+def test_model_catalog_only_queries_current_provider(tmp_path, monkeypatch):
+    monkeypatch.setenv("TGR_SESSION_DB", str(tmp_path / "sessions.sqlite3"))
+    monkeypatch.setenv("TGR_BACKEND", "codex")
+    monkeypatch.setenv("TGR_ENABLED_BACKENDS", "codex,claude,antigravity")
+    monkeypatch.delenv("TGR_ALLOWED_TELEGRAM_USER_IDS", raising=False)
+    tb._LAST_MODEL_CATALOG.clear()
+    calls = []
+
+    async def fake_live(backend):
+        calls.append(backend)
+        return [f"{backend}-model-a", f"{backend}-model-b"]
+
+    monkeypatch.setattr(tb, "_models_for_backend_live", fake_live)
+    update, replies = _make_update()
+    asyncio.run(tb._cmd_model(update, SimpleNamespace(args=[])))
+    assert calls == ["codex"]
+    assert "1. codex-model-a" in replies[-1]
+    assert "claude-model" not in replies[-1]
+    assert "antigravity-model" not in replies[-1]
+
+    asyncio.run(tb._cmd_provider(update, SimpleNamespace(args=["claude"])))
+    asyncio.run(tb._cmd_model(update, SimpleNamespace(args=[])))
+    assert calls == ["codex", "claude"]
+    assert "1. claude-model-a" in replies[-1]
+    assert "codex-model" not in replies[-1]
+    asyncio.run(tb._cmd_model(update, SimpleNamespace(args=["2"])))
+    assert SessionStore(tmp_path / "sessions.sqlite3").get_pref("private:100", "model:claude") == "claude-model-b"
+    assert calls == ["codex", "claude"]
