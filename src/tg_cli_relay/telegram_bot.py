@@ -889,6 +889,8 @@ async def _cmd_provider(update, context) -> None:  # type: ignore[no-untyped-def
     if chosen != current and (key in _ACTIVE_RELAY_THREADS or _PENDING_TURNS.get(key)):
         await update.message.reply_text("主對話仍在執行或排隊，請完成後再切換 Provider。")
         return
+    if chosen != current:
+        ConversationContext(store.db_path).note_provider_switch(key, current)
     store.set_pref(key, "backend", chosen)
     session = "接續原有 Session" if store.get(key, chosen) else "建立新 Session"
     await update.message.reply_text(f"Provider 已切換至 {chosen}（下一輪起生效，{session}）。")
@@ -921,6 +923,8 @@ async def _cmd_model(update, context) -> None:  # type: ignore[no-untyped-def]
             await update.message.reply_text("主對話仍在執行或排隊，請完成後再切換 Provider。")
             return
         if len(args) == 1:
+            if backend != _backend_for_thread(store, key):
+                ConversationContext(store.db_path).note_provider_switch(key, _backend_for_thread(store, key))
             store.set_pref(key, "backend", backend)
             current = effective_model_for_backend(store, key, backend)
             live_models = await _models_for_backend_live(backend)
@@ -959,6 +963,8 @@ async def _cmd_model(update, context) -> None:  # type: ignore[no-untyped-def]
         await update.message.reply_text("主對話仍在執行或排隊，請完成後再切換 Provider。")
         return
     if maybe_backend is not None:
+        if backend != _backend_for_thread(store, key):
+            ConversationContext(store.db_path).note_provider_switch(key, _backend_for_thread(store, key))
         store.set_pref(key, "backend", backend)
     store.set_pref(key, _model_pref_key(backend), chosen)
     if matched_idx is not None:
