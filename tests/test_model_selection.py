@@ -117,10 +117,14 @@ def test_cross_provider_context_when_switching_back(tmp_path):
     context = ConversationContext(store.db_path)
     key = "private:100"
     epoch = context.snapshot(key)["epoch"]
-    context.complete(key, epoch, "inspect repo", "codex completed A", provider="codex")
-    context.complete(key, epoch, "continue", "claude completed B", provider="claude")
+    store.upsert(key, "codex", "codex-id")
+    store.upsert(key, "claude", "claude-id")
+    context.complete(key, epoch, "inspect repo", "codex completed A", provider="codex", session_id="codex-id")
+    context.complete(key, epoch, "continue", "claude completed B", provider="claude", session_id="claude-id")
     prompt = context.prompt(key, "review", include_history=False, consumer="codex")
-    assert "claude completed B" in prompt
+    assert "claude-id" in prompt
+    assert "history_command" in prompt
+    assert "claude completed B" not in prompt
     assert "codex completed A" not in prompt
     context.complete(key, epoch, "review", "codex reviewed B", provider="codex")
     assert context.prompt(key, "next", include_history=False, consumer="codex") == "next"
