@@ -55,7 +55,7 @@ SQLite            ← sessions 表（thread_key → session_id）
 | `/status` | 全部 | 顯示目前 provider、工作目錄、session 狀態 |
 | `/provider` | 全部 | 列出可切換的 CLI provider |
 | `/provider <編號或名稱>` | 全部 | 切換 provider（例如 `2`、`claude`、`codex`、`agy`） |
-| `/model` | 全部 | 依 provider 列出常用模型清單 |
+| `/model` | 全部 | 只列出目前 provider 的模型清單 |
 | `/model <id>` | 全部 | 切換目前 provider 的模型（下一輪起生效） |
 | `/model <provider> <id>` | 全部 | 切換 provider 並設定該 provider 的模型 |
 | `/task` | 全部 | 列出本對話的孤立任務 |
