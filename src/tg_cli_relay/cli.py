@@ -57,14 +57,18 @@ def main(argv: list[str] | None = None) -> int:
     history.add_argument("--tail", type=int, default=20)
     history.add_argument("--offset", type=int, default=0)
     history.add_argument("--search")
+    history.add_argument("--register-root", type=Path, help="Verify and persist a locally discovered native JSONL directory")
     args = p.parse_args(argv)
     if args.cmd == "history":
         import json
         import sqlite3
-        from tg_cli_relay.session_history import read_history
+        from tg_cli_relay.session_history import read_history, register_history_root
         try:
-            result = read_history(args.db, args.thread, args.provider, args.session_id,
-                                  info=args.info, tail=args.tail, offset=args.offset, search=args.search)
+            if args.register_root is not None:
+                result = register_history_root(args.db, args.thread, args.provider, args.session_id, args.register_root)
+            else:
+                result = read_history(args.db, args.thread, args.provider, args.session_id,
+                                      info=args.info, tail=args.tail, offset=args.offset, search=args.search)
         except (ValueError, OSError, sqlite3.Error) as exc:
             print(f"History unavailable: {exc}", file=sys.stderr)
             return 1
