@@ -82,7 +82,7 @@ class ConversationContext:
         while len(json.dumps(state["turns"], ensure_ascii=False)) > MAX_CHARS:
             state["turns"].pop(0)
 
-    def complete(self, key: str, epoch: str, prompt: str, answer: str, *, provider: str | None = None) -> None:
+    def complete(self, key: str, epoch: str, prompt: str, answer: str, *, provider: str | None = None, session_id: str | None = None) -> None:
         entry = {"request": _excerpt(prompt, 2000), "result": _excerpt(answer, 4000)}
         with self._conn() as conn:
             state = self._read(conn, key)
@@ -90,6 +90,7 @@ class ConversationContext:
                 return
             if provider:
                 entry["provider"] = provider
+                entry["session_id"] = session_id
                 state["last_provider"] = provider
             self._append(state, entry)
             self._write(conn, key, state)
