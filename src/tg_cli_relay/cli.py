@@ -48,7 +48,29 @@ def main(argv: list[str] | None = None) -> int:
         help="讀取 stdin 上一筆 HMAC 簽署的背景回呼事件（HMS → WEB1）",
     )
 
+    history = sub.add_parser("history", help="Read registered session history without invoking AI")
+    history.add_argument("provider", choices=["codex", "claude", "cursor", "opencode", "antigravity"])
+    history.add_argument("session_id")
+    history.add_argument("--thread", required=True)
+    history.add_argument("--db", type=Path, default=Path(os.environ.get("TGR_SESSION_DB", "data/sessions.sqlite3")))
+    history.add_argument("--info", action="store_true")
+    history.add_argument("--tail", type=int, default=20)
+    history.add_argument("--offset", type=int, default=0)
+    history.add_argument("--search")
     args = p.parse_args(argv)
+    if args.cmd == "history":
+        import json
+        import sqlite3
+        from tg_cli_relay.session_history import read_history
+        try:
+            result = read_history(args.db, args.thread, args.provider, args.session_id,
+                                  info=args.info, tail=args.tail, offset=args.offset, search=args.search)
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            print(f"History unavailable: {exc}", file=sys.stderr)
+            return 1
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+
     if args.cmd == "doctor":
         db = os.environ.get("TGR_SESSION_DB", str(Path("data") / "sessions.sqlite3"))
         ws = os.environ.get("TGR_DEFAULT_WORKSPACE", "")
