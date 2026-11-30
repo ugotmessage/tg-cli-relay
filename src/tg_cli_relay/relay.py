@@ -371,7 +371,7 @@ def relay_turn(
             if markers and remaining is not None:
                 visible = "\n".join(remaining)
         context.acknowledge(thread_key, epoch, backend, delivered_through)
-        context.complete(thread_key, epoch, prompt, visible)
+        context.complete(thread_key, epoch, prompt, visible, provider=backend, session_id=st.get(thread_key, backend))
     return result
 
 

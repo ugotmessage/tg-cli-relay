@@ -585,6 +585,8 @@ def _allowed_ids() -> set[int] | None:
 
 def _parse_backend(raw: str) -> Backend | None:
     b = raw.strip().lower()
+    if b == "agy":
+        b = "antigravity"
     if b in SUPPORTED_BACKENDS:
         return b  # type: ignore[return-value]
     return None
@@ -597,7 +599,7 @@ def _enabled_backends() -> tuple[Backend, ...]:
             b for b in (_parse_backend(part) for part in raw.split(",")) if b is not None
         )
         if backends:
-            return backends
+            return tuple(dict.fromkeys(backends))
     return SUPPORTED_BACKENDS
 
 
@@ -705,7 +707,7 @@ async def _format_model_catalog(
         else:
             lines.append("  (未提供模型清單，可直接輸入 model id)")
         lines.append("")
-    lines.append("用法: /provider <provider>")
+    lines.append("用法: /provider <編號或名稱>")
     lines.append("用法: /model <編號或模型名>")
     lines.append("用法: /model <provider> <編號或模型名>")
     return "\n".join(lines).strip()
@@ -863,21 +865,35 @@ async def _cmd_provider(update, context) -> None:  # type: ignore[no-untyped-def
 
     if not args:
         lines = [f"目前 provider: {current}", "", "可用 providers:"]
-        lines.extend(f"  {backend}" for backend in enabled)
+        lines.extend(
+            f"  {i}. {backend}" + (" (目前)" if backend == current else "")
+            for i, backend in enumerate(enabled, 1)
+        )
         lines.append("")
-        lines.append("用法: /provider <provider>")
+        lines.append("用法: /provider <編號或名稱>")
         await update.message.reply_text("\n".join(lines))
         return
 
-    chosen = _parse_backend(args[0])
-    if chosen is None or chosen not in enabled:
+    token = args[0].strip().lstrip("#").rstrip(".")
+    if token.isascii() and token.isdigit():
+        index = int(token)
+        chosen = enabled[index - 1] if 1 <= index <= len(enabled) else None
+    else:
+        chosen = _parse_backend(args[0])
+    if len(args) != 1 or chosen is None or chosen not in enabled:
         await update.message.reply_text(
             f"不支援的 provider: {args[0]}\n可用: {', '.join(enabled)}"
         )
         return
 
+    if chosen != current and (key in _ACTIVE_RELAY_THREADS or _PENDING_TURNS.get(key)):
+        await update.message.reply_text("主對話仍在執行或排隊，請完成後再切換 Provider。")
+        return
+    if chosen != current:
+        ConversationContext(store.db_path).note_provider_switch(key, current)
     store.set_pref(key, "backend", chosen)
-    await update.message.reply_text(f"Provider 已切換至 {chosen}（下一輪起生效）。")
+    session = "接續原有 Session" if store.get(key, chosen) else "建立新 Session"
+    await update.message.reply_text(f"Provider 已切換至 {chosen}（下一輪起生效，{session}）。")
 
 
 async def _cmd_model(update, context) -> None:  # type: ignore[no-untyped-def]
@@ -903,8 +919,13 @@ async def _cmd_model(update, context) -> None:  # type: ignore[no-untyped-def]
             )
             return
         backend = maybe_backend
-        store.set_pref(key, "backend", backend)
+        if backend != _backend_for_thread(store, key) and (key in _ACTIVE_RELAY_THREADS or _PENDING_TURNS.get(key)):
+            await update.message.reply_text("主對話仍在執行或排隊，請完成後再切換 Provider。")
+            return
         if len(args) == 1:
+            if backend != _backend_for_thread(store, key):
+                ConversationContext(store.db_path).note_provider_switch(key, _backend_for_thread(store, key))
+            store.set_pref(key, "backend", backend)
             current = effective_model_for_backend(store, key, backend)
             live_models = await _models_for_backend_live(backend)
             if live_models:
@@ -938,6 +959,13 @@ async def _cmd_model(update, context) -> None:  # type: ignore[no-untyped-def]
             await update.message.reply_text(chunk)
         return
 
+    if backend != _backend_for_thread(store, key) and (key in _ACTIVE_RELAY_THREADS or _PENDING_TURNS.get(key)):
+        await update.message.reply_text("主對話仍在執行或排隊，請完成後再切換 Provider。")
+        return
+    if maybe_backend is not None:
+        if backend != _backend_for_thread(store, key):
+            ConversationContext(store.db_path).note_provider_switch(key, _backend_for_thread(store, key))
+        store.set_pref(key, "backend", backend)
     store.set_pref(key, _model_pref_key(backend), chosen)
     if matched_idx is not None:
         await update.message.reply_text(

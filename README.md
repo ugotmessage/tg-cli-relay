@@ -54,7 +54,7 @@ SQLite            ← sessions 表（thread_key → session_id）
 | `/stop` | 全部 | 要求中止目前主對話執行，保留原本待處理訊息，不會自動重跑被中止的工作 |
 | `/status` | 全部 | 顯示目前 provider、工作目錄、session 狀態 |
 | `/provider` | 全部 | 列出可切換的 CLI provider |
-| `/provider <id>` | 全部 | 切換 provider（例如 `claude`、`codex`） |
+| `/provider <編號或名稱>` | 全部 | 切換 provider（例如 `2`、`claude`、`codex`、`agy`） |
 | `/model` | 全部 | 依 provider 列出常用模型清單 |
 | `/model <id>` | 全部 | 切換目前 provider 的模型（下一輪起生效） |
 | `/model <provider> <id>` | 全部 | 切換 provider 並設定該 provider 的模型 |
@@ -65,6 +65,16 @@ SQLite            ← sessions 表（thread_key → session_id）
 | `/help` | 全部 | 顯示可用指令 |
 
 > 每個 Telegram thread 會保存自己的 provider。模型偏好依 provider 分開保存（`model:cursor`、`model:claude` 等）。**Cursor relay 預設一律 `--model auto`**，除非你透過 `/model` 或 `TGR_CURSOR_MODEL` 明確指定；不會沿用舊版通用 `model` 偏好或其它程式的 CLI 指定。
+
+切換 Provider 不會刪除原有 Session；主對話執行或排隊期間禁止跨 Provider 切換。下一則訊息只附上上一個 Provider、Session ID、工作目錄與唯讀查詢指令，不自動呼叫 AI 或注入跨 Provider 對話全文。Agent 按需查閱：
+
+```bash
+tg-cli-relay history codex SESSION_ID --thread private:123456 --info
+tg-cli-relay history codex SESSION_ID --thread private:123456 --tail 20
+tg-cli-relay history codex SESSION_ID --thread private:123456 --search PR --offset 0
+```
+
+Codex、Claude 預設搜尋本機 JSONL Session；其他 Provider 可透過 `TGR_HISTORY_CURSOR_ROOT`、`TGR_HISTORY_OPENCODE_ROOT`、`TGR_HISTORY_ANTIGRAVITY_ROOT` 指定已確認的 JSONL 目錄（不是原生格式通用解析器）。找不到或有多份檔案時，只回傳已標記的 Relay 摘錄，明示不完整。每次輸出最多 50 筆，每筆最多 2000 字元，支援反向分頁及搜尋。查詢需符合 SQLite thread/provider/session 登錄；不啟動模型。歷史可能含敏感內容，基本遮罩並非完整防護；僅授權本機 Agent 使用。如果 Reader 回傳 `discovery_required`，由當下接手的 Agent 按需檢查本機 CLI 文件與歷史儲存格式，確認同一 Session ID。找到 JSONL 目錄後，可使用同一 history 指令加上 `--register-root DIRECTORY`，Relay 驗證唯一檔案及內容中的 Session ID，再將目錄記入本機 SQLite，供後續 Session 重用；不修改 .env，不需重啟。非 JSONL 格式由 Agent 針對該 Session 唯讀查詢，不自動安裝或執行未知 Adapter。禁止存取其他對話及憑證、啟動舊 Provider 或修改原始歷史。實際路徑、格式與 Agent 工具權限仍需實機驗證。OpenCode 原有 -c 接續限制不變。
 
 ### 任務隔離（task isolation）
 

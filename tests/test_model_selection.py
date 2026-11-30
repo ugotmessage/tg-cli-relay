@@ -89,3 +89,43 @@ def test_model_numeric_and_name_selection(tmp_path, monkeypatch):
     assert "不支援的模型" in replies[0]
     assert "  1. claude-opus-4-7" in replies[0]
     assert store.get_pref("private:100", "model:claude") == "claude-opus-4-7"
+
+
+def test_provider_number_alias_and_resume(tmp_path, monkeypatch):
+    db = tmp_path / "sessions.sqlite3"
+    monkeypatch.setenv("TGR_SESSION_DB", str(db))
+    monkeypatch.setenv("TGR_BACKEND", "codex")
+    monkeypatch.setenv("TGR_ENABLED_BACKENDS", "codex,claude,antigravity")
+    monkeypatch.delenv("TGR_ALLOWED_TELEGRAM_USER_IDS", raising=False)
+    store = SessionStore(db)
+    store.upsert("private:100", "codex", "original-session")
+    update, replies = _make_update()
+    for args in ([], ["2"], ["agy"], ["#1"], ["99"]):
+        asyncio.run(tb._cmd_provider(update, SimpleNamespace(args=args)))
+    assert "1. codex (目前)" in replies[0]
+    assert "2. claude" in replies[0]
+    assert "antigravity" in replies[2]
+    assert "接續原有 Session" in replies[3]
+    assert store.get_pref("private:100", "backend") == "codex"
+    assert store.get("private:100", "codex") == "original-session"
+    assert store.get_pref("private:101", "backend") is None
+
+
+def test_cross_provider_context_when_switching_back(tmp_path):
+    from tg_cli_relay.conversation_context import ConversationContext
+    store = SessionStore(tmp_path / "sessions.sqlite3")
+    context = ConversationContext(store.db_path)
+    key = "private:100"
+    epoch = context.snapshot(key)["epoch"]
+    store.upsert(key, "codex", "codex-id")
+    store.upsert(key, "claude", "claude-id")
+    context.complete(key, epoch, "inspect repo", "codex completed A", provider="codex", session_id="codex-id")
+    context.complete(key, epoch, "continue", "claude completed B", provider="claude", session_id="claude-id")
+    prompt = context.prompt(key, "review", include_history=False, consumer="codex")
+    assert "claude-id" in prompt
+    assert "history_command" in prompt
+    assert "claude completed B" not in prompt
+    assert "codex completed A" not in prompt
+    context.complete(key, epoch, "review", "codex reviewed B", provider="codex")
+    assert context.prompt(key, "next", include_history=False, consumer="codex") == "next"
+    assert context.prompt("private:101", "next", include_history=True, consumer="claude") == "next"
