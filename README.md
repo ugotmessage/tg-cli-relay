@@ -74,7 +74,7 @@ tg-cli-relay history codex SESSION_ID --thread private:123456 --tail 20
 tg-cli-relay history codex SESSION_ID --thread private:123456 --search PR --offset 0
 ```
 
-Codex、Claude 預設搜尋本機 JSONL Session；其他 Provider 可透過 `TGR_HISTORY_CURSOR_ROOT`、`TGR_HISTORY_OPENCODE_ROOT`、`TGR_HISTORY_ANTIGRAVITY_ROOT` 指定已確認的 JSONL 目錄（不是原生格式通用解析器）。找不到或有多份檔案時，只回傳已標記的 Relay 摘錄，明示不完整。每次輸出最多 50 筆，每筆最多 2000 字元，支援反向分頁及搜尋。查詢需符合 SQLite thread/provider/session 登錄；不啟動模型。歷史可能含敏感內容，基本遮罩並非完整防護；僅授權本機 Agent 使用。原生路徑與格式仍需在實際主機確認。OpenCode 原有 -c 接續限制不變。
+Codex、Claude 預設搜尋本機 JSONL Session；其他 Provider 可透過 `TGR_HISTORY_CURSOR_ROOT`、`TGR_HISTORY_OPENCODE_ROOT`、`TGR_HISTORY_ANTIGRAVITY_ROOT` 指定已確認的 JSONL 目錄（不是原生格式通用解析器）。找不到或有多份檔案時，只回傳已標記的 Relay 摘錄，明示不完整。每次輸出最多 50 筆，每筆最多 2000 字元，支援反向分頁及搜尋。查詢需符合 SQLite thread/provider/session 登錄；不啟動模型。歷史可能含敏感內容，基本遮罩並非完整防護；僅授權本機 Agent 使用。如果 Reader 回傳 `discovery_required`，由當下接手的 Agent 按需檢查本機 CLI 文件與歷史儲存格式，確認同一 Session ID。找到 JSONL 目錄後，可使用同一 history 指令加上 `--register-root DIRECTORY`，Relay 驗證唯一檔案及內容中的 Session ID，再將目錄記入本機 SQLite，供後續 Session 重用；不修改 .env，不需重啟。非 JSONL 格式由 Agent 針對該 Session 唯讀查詢，不自動安裝或執行未知 Adapter。禁止存取其他對話及憑證、啟動舊 Provider 或修改原始歷史。實際路徑、格式與 Agent 工具權限仍需實機驗證。OpenCode 原有 -c 接續限制不變。
 
 ### 任務隔離（task isolation）
 
